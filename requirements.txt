@@ -1,0 +1,9 @@
+
+streamlit
+pandas
+numpy
+scikit-learn
+networkx
+plotly
+matplotlib
+pytest
