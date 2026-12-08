@@ -1,1600 +1,456 @@
-
-# ==============================================================
-# TRACE | AI-POWERED ROOT-CAUSE INTELLIGENCE
-# Complete Interactive Product-Style Streamlit Website
-# ==============================================================
-
+import time
+import html
 from pathlib import Path
-from urllib.request import Request, urlopen
-from urllib.parse import quote
-import json
 
 import pandas as pd
-import networkx as nx
-import plotly.express as px
-import plotly.graph_objects as go
 import streamlit as st
 
+st.set_page_config(page_title="TRACE | Root-Cause Intelligence", page_icon="◈", layout="wide")
 
-# ==============================================================
-# 1. PAGE CONFIGURATION
-# ==============================================================
-
-st.set_page_config(
-    page_title="TRACE | System Intelligence",
-    page_icon="🔎",
-    layout="wide",
-    initial_sidebar_state="expanded",
-)
-
+# --------------------------------------------------
+# DATA SOURCES (same files as the original project)
+# --------------------------------------------------
 ROOT = Path(__file__).resolve().parent
 
-DETECTIONS_FILE = ROOT / "data" / "detections.csv"
-RANKING_FILE = ROOT / "reports" / "root_cause_ranking.csv"
-
-GITHUB = "https://github.com/SheenAmbardar/TRACE"
-LINKEDIN = "https://www.linkedin.com/in/sheenambardar"
-EMAIL = "ambardarsheen8821@gmail.com"
-
-REPO = "SheenAmbardar/TRACE"
-GITHUB_API = f"https://api.github.com/repos/{REPO}"
-
-
-# ==============================================================
-# 2. CUSTOM THEME
-# ==============================================================
-
-st.markdown("""
-<style>
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
-
-:root {
-    --bg: #21152F;
-    --panel: #342344;
-    --violet: #B58AFF;
-    --green: #39D98A;
-    --amber: #FFBE55;
-    --coral: #FF6B75;
-    --white: #F5EFFA;
-    --muted: #C5B4D8;
+PATHS = {
+    "detections": [ROOT / "detections.csv", ROOT / "data" / "detections.csv", ROOT / "outputs" / "detections.csv"],
+    "ranking": [ROOT / "root_cause_ranking.csv", ROOT / "reports" / "root_cause_ranking.csv", ROOT / "outputs" / "root_cause_ranking.csv"],
+    "features": [ROOT / "features.csv", ROOT / "data" / "features.csv"],
 }
 
-html, body, [class*="css"] {
-    font-family: 'Inter', sans-serif;
-}
-
-.stApp {
-    background:
-        radial-gradient(ellipse at 8% 10%, #49305E 0%, transparent 35%),
-        radial-gradient(ellipse at 90% 30%, #244B3C 0%, transparent 30%),
-        radial-gradient(ellipse at 50% 100%, #39234D 0%, transparent 45%),
-        var(--bg);
-    color: var(--white);
-}
-
-.stApp::before {
-    content: "";
-    position: fixed;
-    inset: 0;
-    z-index: 0;
-    pointer-events: none;
-    opacity: 0.17;
-    background-image:
-        radial-gradient(circle, #C49AFF 1px, transparent 1.7px),
-        radial-gradient(circle, #39D98A 1px, transparent 1.7px);
-    background-size: 85px 85px, 130px 130px;
-    animation: particles 35s linear infinite;
-}
-
-@keyframes particles {
-    from { background-position: 0 0, 30px 40px; }
-    to { background-position: 300px 500px, -250px 350px; }
-}
-
-.main .block-container {
-    max-width: 1500px;
-    padding-top: 2rem;
-    padding-bottom: 2rem;
-    position: relative;
-    z-index: 1;
-}
-
-[data-testid="stSidebar"] {
-    background: linear-gradient(180deg, #291B39, #191323);
-    border-right: 1px solid #59416E;
-}
-
-[data-testid="stSidebar"] * {
-    color: var(--white);
-}
-
-h1, h2, h3, h4 {
-    color: var(--white) !important;
-    font-weight: 700 !important;
-}
-
-p, label {
-    color: var(--muted);
-}
-
-.trace-hero {
-    position: relative;
-    overflow: hidden;
-    padding: 40px;
-    border: 1px solid #795A91;
-    border-radius: 22px;
-    background:
-        radial-gradient(circle at 85% 15%, #60417C 0%, transparent 38%),
-        radial-gradient(circle at 75% 100%, #245A43 0%, transparent 40%),
-        linear-gradient(120deg, #39254D, #211A31 75%);
-    margin-bottom: 25px;
-    box-shadow: 0 12px 45px rgba(0,0,0,0.25);
-}
-
-.trace-hero::after {
-    content: "TRACE";
-    position: absolute;
-    right: 20px;
-    bottom: -35px;
-    font-size: 110px;
-    font-weight: 800;
-    color: rgba(181,138,255,0.08);
-    pointer-events: none;
-}
-
-.eyebrow {
-    color: var(--green);
-    font-size: 11px;
-    font-weight: 800;
-    letter-spacing: 3px;
-}
-
-.hero-title {
-    color: white;
-    font-size: clamp(34px, 5vw, 54px);
-    font-weight: 800;
-    letter-spacing: -2px;
-    margin: 12px 0;
-}
-
-.hero-description {
-    color: #D6C8E5;
-    font-size: 15px;
-    line-height: 1.9;
-    max-width: 760px;
-}
-
-.hero-status {
-    display: inline-block;
-    padding: 8px 13px;
-    border: 1px solid var(--green);
-    border-radius: 30px;
-    color: #8CF0B8;
-    font-size: 10px;
-    letter-spacing: 1px;
-    margin-top: 16px;
-}
-
-.section-label {
-    color: var(--violet);
-    font-size: 11px;
-    font-weight: 800;
-    letter-spacing: 2px;
-    margin-bottom: 5px;
-}
-
-.info-card {
-    background: linear-gradient(140deg, #39294B, #2A2039);
-    border: 1px solid #614A77;
-    border-radius: 15px;
-    padding: 21px;
-    margin: 8px 0;
-    transition: transform .25s ease, border-color .25s ease;
-}
-
-.info-card:hover {
-    transform: translateY(-3px);
-    border-color: var(--violet);
-}
-
-.metric-card {
-    background: linear-gradient(145deg, #3A294B, #2A2039);
-    border: 1px solid #604776;
-    border-radius: 15px;
-    padding: 19px;
-    min-height: 115px;
-    transition: transform .25s ease;
-}
-
-.metric-card:hover {
-    transform: translateY(-4px);
-}
-
-.metric-label {
-    color: #C8B4DB;
-    font-size: 11px;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 1px;
-}
-
-.metric-value {
-    color: var(--green);
-    font-size: 27px;
-    font-weight: 800;
-    margin-top: 9px;
-}
-
-.metric-note {
-    color: #BBA8D0;
-    font-size: 11px;
-    margin-top: 5px;
-}
-
-.stButton button,
-.stDownloadButton button,
-.stLinkButton a {
-    background: linear-gradient(120deg, #7651A0, #493568);
-    color: white !important;
-    border: 1px solid var(--violet);
-    border-radius: 10px;
-    transition: all .25s ease;
-}
-
-.stButton button:hover,
-.stDownloadButton button:hover,
-.stLinkButton a:hover {
-    background: linear-gradient(120deg, #956CC1, #5B447F);
-    transform: translateY(-2px);
-}
-
-.stLinkButton a {
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    min-height: 42px;
-    text-decoration: none !important;
-}
-
-div[data-testid="stDataFrame"] {
-    border: 1px solid #59416E;
-    border-radius: 12px;
-}
-
-a {
-    color: #C5A0FF !important;
-}
-
-a:hover {
-    color: var(--green) !important;
-}
-
-hr {
-    border-color: #59416E;
-}
-
-</style>
-""", unsafe_allow_html=True)
-
-
-# ==============================================================
-# 3. REUSABLE UI COMPONENTS
-# ==============================================================
-
-def hero(title, description, eyebrow="TRACE / SYSTEM INTELLIGENCE"):
-
-    st.markdown(f"""
-    <div class="trace-hero">
-        <div class="eyebrow">{eyebrow}</div>
-        <div class="hero-title">{title}</div>
-        <div class="hero-description">{description}</div>
-        <div class="hero-status">✦ AI-POWERED SYSTEM ANALYSIS</div>
-    </div>
-    """, unsafe_allow_html=True)
-
-
-def heading(number, title, description=""):
-
-    st.markdown(f"""
-    <div class="section-label">TRACE / {number}</div>
-    <h2>{title}</h2>
-    <p>{description}</p>
-    """, unsafe_allow_html=True)
-
-
-def card(title, description, accent="violet"):
-
-    colors = {
-        "violet": "#B58AFF",
-        "green": "#39D98A",
-        "amber": "#FFBE55",
-        "coral": "#FF6B75",
-    }
-
-    color = colors.get(accent, "#B58AFF")
-
-    st.markdown(f"""
-    <div class="info-card">
-        <h3 style="color:{color};">{title}</h3>
-        <p>{description}</p>
-    </div>
-    """, unsafe_allow_html=True)
-
-
-def metric(label, value, note):
-
-    st.markdown(f"""
-    <div class="metric-card">
-        <div class="metric-label">{label}</div>
-        <div class="metric-value">{value}</div>
-        <div class="metric-note">{note}</div>
-    </div>
-    """, unsafe_allow_html=True)
-
-
-def chart_style(fig, height=400):
-
-    fig.update_layout(
-        template="plotly_dark",
-        paper_bgcolor="rgba(0,0,0,0)",
-        plot_bgcolor="rgba(0,0,0,0)",
-        font=dict(family="Inter", color="#F5EFFA"),
-        height=height,
-        margin=dict(l=25, r=25, t=55, b=25),
-    )
-
-    return fig
-
-
-# ==============================================================
-# 4. FOOTER
-# ==============================================================
-
-def footer():
-
-    st.divider()
-
-    st.markdown(
-        "<h2 style='text-align:center; color:#B58AFF;'>"
-        "TRACE 🔎</h2>",
-        unsafe_allow_html=True
-    )
-
-    st.markdown(
-        "<p style='text-align:center; color:#C5B4D8;'>"
-        "Root-Cause Intelligence for Distributed Systems"
-        "</p>",
-        unsafe_allow_html=True
-    )
-
-    st.markdown(
-        "<p style='text-align:center; color:#39D98A;"
-        "font-weight:700; letter-spacing:2px;'>"
-        "CONNECT WITH ME"
-        "</p>",
-        unsafe_allow_html=True
-    )
-
-    col1, col2, col3 = st.columns(3)
-
-    with col1:
-        st.link_button(
-            "◈ GitHub",
-            GITHUB,
-            use_container_width=True
-        )
-
-    with col2:
-        st.link_button(
-            "in LinkedIn",
-            LINKEDIN,
-            use_container_width=True
-        )
-
-    with col3:
-        st.link_button(
-            "✉ Email",
-            f"mailto:{EMAIL}",
-            use_container_width=True
-        )
-
-    st.markdown(
-        "<p style='text-align:center; color:#A995BB;"
-        "font-size:11px; margin-top:20px;'>"
-        "© 2026 TRACE Project | AI & Data Analytics"
-        "<br>Research Prototype · Synthetic Telemetry"
-        "</p>",
-        unsafe_allow_html=True
-    )
-
-
-# ==============================================================
-# 5. DATA LOADING
-# ==============================================================
-
-@st.cache_data
-def load_data():
-
-    detections = pd.read_csv(DETECTIONS_FILE)
-    ranking = pd.read_csv(RANKING_FILE)
-
-    detections["ml_anomaly"] = pd.to_numeric(
-        detections["ml_anomaly"],
-        errors="coerce"
-    ).fillna(0)
-
-    detections["minute"] = pd.to_numeric(
-        detections["minute"],
-        errors="coerce"
-    )
-
-    for column in [
-        "latency_ms",
-        "error_rate",
-        "cpu_usage_pct",
-    ]:
-        detections[column] = pd.to_numeric(
-            detections[column],
-            errors="coerce"
-        )
-
-    ranking["root_cause_score"] = pd.to_numeric(
-        ranking["root_cause_score"],
-        errors="coerce"
-    )
-
-    return detections, ranking
-
-
-# ==============================================================
-# 6. GITHUB DOCUMENTATION FETCHER
-# ==============================================================
-
-@st.cache_data(ttl=300)
-def github_files():
-
-    url = f"{GITHUB_API}/git/trees/main?recursive=1"
-
-    request = Request(
-        url,
-        headers={"User-Agent": "TRACE-Dashboard"}
-    )
-
-    with urlopen(request, timeout=15) as response:
-        result = json.loads(response.read().decode("utf-8"))
-
-    return [
-        item["path"]
-        for item in result.get("tree", [])
-        if item.get("type") == "blob"
-    ]
-
-
-@st.cache_data(ttl=300)
-def github_file_content(path):
-
-    encoded = "/".join(
-        quote(part, safe="")
-        for part in path.split("/")
-    )
-
-    url = (
-        f"https://raw.githubusercontent.com/"
-        f"{REPO}/main/{encoded}"
-    )
-
-    request = Request(
-        url,
-        headers={"User-Agent": "TRACE-Dashboard"}
-    )
-
-    with urlopen(request, timeout=15) as response:
-        return response.read().decode("utf-8")
-
-
-# ==============================================================
-# 7. SIDEBAR NAVIGATION
-# ==============================================================
-
-st.sidebar.markdown("""
-<div style="padding:15px 0 22px;">
-    <div style="
-        font-size:29px;
-        font-weight:800;
-        color:#C49AFF;
-        letter-spacing:2px;">
-        TRACE 🔎
-    </div>
-    <div style="
-        font-size:10px;
-        letter-spacing:2px;
-        color:#39D98A;">
-        SYSTEM INTELLIGENCE
-    </div>
-    <div style="
-        font-size:11px;
-        color:#C5B4D8;
-        margin-top:10px;">
-        Investigate. Understand. Resolve.
-    </div>
-</div>
-""", unsafe_allow_html=True)
-
-page = st.sidebar.radio(
-    "EXPLORE TRACE",
-    [
-        "Home",
-        "Platform",
-        "Monitoring",
-        "Anomaly Lab",
-        "Root Cause",
-        "Architecture",
-        "Technology",
-        "Documentation",
-    ],
+SERVICES = ["api", "order", "payment", "inventory"]
+EDGES = [("api", "order"), ("order", "payment"), ("order", "inventory")]
+POS = {"api": (110, 150), "order": (330, 150), "payment": (570, 70), "inventory": (570, 230)}
+C = {"cyan": "#42d9e8", "red": "#ff405d", "green": "#35d39a", "amber": "#ffbd59", "muted": "#8a9bb3"}
+esc = html.escape
+
+
+@st.cache_data(ttl=20)
+def read_csv(path, modified):
+    return pd.read_csv(path)
+
+
+def load(key):
+    for path in PATHS[key]:
+        if path.exists():
+            try:
+                return read_csv(str(path), path.stat().st_mtime), path
+            except Exception as error:
+                st.error(f"Cannot read {path.name}: {error}")
+    return None, None
+
+
+def find_col(df, names):
+    if df is None:
+        return None
+    columns = {str(c).lower().strip().replace(" ", "_"): c for c in df.columns}
+    for name in names:
+        if name in columns:
+            return columns[name]
+    for key, value in columns.items():
+        if any(name in key for name in names):
+            return value
+    return None
+
+
+def flag_mask(series):
+    if pd.api.types.is_numeric_dtype(series):
+        return series.fillna(0) != 0
+    return series.astype(str).str.lower().isin(["true", "yes", "anomaly", "1", "-1"])
+
+
+def norm(s):
+    return s.astype(str).str.lower().str.strip()
+
+
+det, det_path = load("detections")
+rank, rank_path = load("ranking")
+features, feat_path = load("features")
+
+service_col = find_col(det, ["service", "service_name", "node"])
+flag_col = find_col(det, ["is_anomaly", "anomaly", "anomaly_flag", "detected", "prediction"])
+time_col = find_col(det, ["timestamp", "datetime", "event_time", "time", "minute"])
+score_col = find_col(rank, ["root_cause_score", "anomaly_score", "risk_score", "score", "strength"])
+rank_service_col = find_col(rank, ["service", "service_name", "node"])
+
+flags = flag_mask(det[flag_col]) if det is not None and flag_col else None
+svc_counts = (
+    norm(det.loc[flags, service_col]).value_counts().to_dict()
+    if flags is not None and service_col else {}
 )
-
-st.sidebar.divider()
-
-st.sidebar.markdown("### Data Filters")
-
-
-# ==============================================================
-# 8. LOAD ANALYTICS DATA WHEN REQUIRED
-# ==============================================================
-
-data_pages = [
-    "Platform",
-    "Monitoring",
-    "Anomaly Lab",
-    "Root Cause",
-    "Architecture",
-]
-
-detections = None
-ranking = None
-filtered = None
-
-if page in data_pages:
-
-    if not DETECTIONS_FILE.exists() or not RANKING_FILE.exists():
-
-        st.error(
-            "TRACE result files are missing. "
-            "Run python src/pipeline.py first."
-        )
-
-        footer()
-        st.stop()
-
-    try:
-
-        detections, ranking = load_data()
-
-    except Exception as error:
-
-        st.error(f"Unable to load TRACE results: {error}")
-
-        footer()
-        st.stop()
-
-    required = {
-        "service",
-        "minute",
-        "ml_anomaly",
-        "latency_ms",
-        "error_rate",
-        "cpu_usage_pct",
-    }
-
-    missing = required - set(detections.columns)
-
-    if missing:
-
-        st.error(f"Missing columns: {sorted(missing)}")
-
-        footer()
-        st.stop()
-
-    if "service" not in ranking.columns or "root_cause_score" not in ranking.columns:
-
-        st.error(
-            "The root-cause report does not contain the required "
-            "service and root_cause_score columns."
-        )
-
-        footer()
-        st.stop()
-
-    services = sorted(
-        detections["service"].dropna().unique().tolist()
-    )
-
-    selected = st.sidebar.multiselect(
-        "Select services",
-        services,
-        default=services,
-    )
-
-    filtered = detections[
-        detections["service"].isin(selected)
-    ].copy()
-
-    if filtered.empty:
-
-        st.warning("Select at least one service.")
-
-        footer()
-        st.stop()
-
-    total = len(filtered)
-    anomalies = int(filtered["ml_anomaly"].sum())
-
-    anomaly_rate = (
-        100 * anomalies / total
-        if total else 0
-    )
-
-    top_candidate = ranking.iloc[0]["service"]
-    top_score = float(ranking.iloc[0]["root_cause_score"])
-
-
-# ==============================================================
-# 9. HOME PAGE
-# ==============================================================
-
-if page == "Home":
-
-    hero(
-        "Understand the system.<br>Find the possible cause.",
-        "TRACE is an AI-powered root-cause intelligence prototype "
-        "for distributed systems. It combines machine learning, "
-        "telemetry analysis and service dependency intelligence "
-        "to investigate unusual system behavior."
-    )
-
-    heading(
-        "01",
-        "Why TRACE?",
-        "Modern applications rely on interconnected services. "
-        "When one service behaves unusually, other dependent "
-        "services may also be affected."
-    )
-
-    c1, c2, c3 = st.columns(3)
-
-    with c1:
-        card(
-            "Complex Dependencies",
-            "Multiple services communicate with each other. "
-            "A problem in one component can influence downstream services.",
-            "violet"
-        )
-
-    with c2:
-        card(
-            "Difficult Investigation",
-            "Unusual latency, CPU usage and error rates can make "
-            "it challenging to identify where an incident may have started.",
-            "amber"
-        )
-
-    with c3:
-        card(
-            "Evidence-Based Analysis",
-            "TRACE combines anomaly patterns, temporal evidence "
-            "and service relationships to rank possible candidates.",
-            "green"
-        )
-
-    st.divider()
-
-    heading(
-        "02",
-        "What TRACE does",
-        "A connected workflow from telemetry to investigation."
-    )
-
-    steps = [
-        (
-            "01",
-            "Telemetry Analysis",
-            "Examines service-level measurements such as latency, errors and CPU usage."
-        ),
-        (
-            "02",
-            "Feature Engineering",
-            "Uses rolling statistics and z-scores to represent unusual behavior."
-        ),
-        (
-            "03",
-            "ML Anomaly Detection",
-            "Uses Isolation Forest to identify records with unusual patterns."
-        ),
-        (
-            "04",
-            "Dependency Intelligence",
-            "Examines the directed relationships between distributed services."
-        ),
-        (
-            "05",
-            "Root-Cause Ranking",
-            "Combines evidence into a ranked list of candidate services."
-        ),
-    ]
-
-    for number, title, description in steps:
-
-        st.markdown(f"""
-        <div class="info-card">
-            <span style="color:#39D98A;font-weight:800;">
-                {number}
-            </span>
-            <h3>{title}</h3>
-            <p>{description}</p>
-        </div>
-        """, unsafe_allow_html=True)
-
-    st.divider()
-
-    heading(
-        "03",
-        "Designed for investigation",
-        "TRACE brings telemetry, machine learning and dependency "
-        "information together."
-    )
-
-    a, b = st.columns(2)
-
-    with a:
-        card(
-            "Detect unusual behavior",
-            "Explore telemetry patterns and inspect records flagged "
-            "by the anomaly detection model.",
-            "green"
-        )
-
-    with b:
-        card(
-            "Investigate possible causes",
-            "Compare candidate services using anomaly strength, "
-            "volume, timing and dependency evidence.",
-            "violet"
-        )
-
-    st.divider()
-
-    heading(
-        "04",
-        "Explore the platform",
-        "Choose a section from the navigation panel to investigate TRACE."
-    )
-
-    tab1, tab2, tab3, tab4 = st.tabs([
-        "Monitoring",
-        "Machine Learning",
-        "Root-Cause Intelligence",
-        "Architecture",
-    ])
-
-    with tab1:
-        st.write(
-            "Explore latency, error rate and CPU utilization "
-            "across the generated service telemetry."
-        )
-
-    with tab2:
-        st.write(
-            "Inspect unusual records detected by the Isolation Forest model."
-        )
-
-    with tab3:
-        st.write(
-            "Compare candidate services using the current heuristic ranking."
-        )
-
-    with tab4:
-        st.write(
-            "Understand the directed service dependency network."
-        )
-
-    st.markdown(f"[Visit the TRACE GitHub repository]({GITHUB})")
-
-
-# ==============================================================
-# 10. PLATFORM PAGE
-# ==============================================================
-
-elif page == "Platform":
-
-    hero(
-        "TRACE Platform",
-        "Explore the generated telemetry, machine learning results "
-        "and root-cause intelligence in one interactive workspace."
-    )
-
-    heading(
-        "01",
-        "System Overview",
-        "The following figures are calculated from the selected services."
-    )
-
-    c1, c2, c3, c4 = st.columns(4)
-
-    with c1:
-        metric("Telemetry Records", f"{total:,}", "Selected records")
-
-    with c2:
-        metric("ML Anomalies", f"{anomalies:,}", "Detected records")
-
-    with c3:
-        metric("Anomaly Rate", f"{anomaly_rate:.1f}%", "Selected records")
-
-    with c4:
-        metric(
-            "Top Candidate",
-            str(top_candidate),
-            f"Score: {top_score:.3f}"
-        )
-
-    st.divider()
-
-    heading(
-        "02",
-        "Anomaly Distribution",
-        "Compare the number of anomalous records across services."
-    )
-
-    summary = (
-        filtered.groupby("service")["ml_anomaly"]
-        .sum()
-        .reset_index()
-    )
-
-    fig = px.bar(
-        summary,
-        x="service",
-        y="ml_anomaly",
-        color="service",
-        title="Anomalies by service",
-    )
-
-    st.plotly_chart(
-        chart_style(fig),
-        use_container_width=True
-    )
-
-    heading(
-        "03",
-        "Root-Cause Candidate Ranking",
-        "Compare the heuristic scores generated by TRACE."
-    )
-
-    fig = px.bar(
-        ranking,
-        x="service",
-        y="root_cause_score",
-        color="root_cause_score",
-        color_continuous_scale=[
-            "#493568",
-            "#B58AFF",
-            "#39D98A"
-        ],
-        title="Candidate heuristic scores",
-    )
-
-    st.plotly_chart(
-        chart_style(fig),
-        use_container_width=True
-    )
-
-    st.info(
-        "Root-cause scores are heuristic ranking signals, "
-        "not calibrated probabilities or proof of causality."
-    )
-
-
-# ==============================================================
-# 11. MONITORING PAGE
-# ==============================================================
-
-elif page == "Monitoring":
-
-    hero(
-        "Service Monitoring",
-        "Explore latency, error rate and CPU utilization "
-        "across the generated distributed-service telemetry."
-    )
-
-    heading(
-        "01",
-        "Telemetry Explorer",
-        "Select a metric and compare its behavior across services."
-    )
-
-    selected_metric = st.selectbox(
-        "Choose a metric",
-        [
-            "latency_ms",
-            "error_rate",
-            "cpu_usage_pct"
-        ],
-    )
-
-    time_data = filtered.pivot_table(
-        index="minute",
-        columns="service",
-        values=selected_metric,
-        aggfunc="mean",
-    ).sort_index()
-
-    fig = go.Figure()
-
-    for service in time_data.columns:
-
-        fig.add_trace(
-            go.Scatter(
-                x=time_data.index,
-                y=time_data[service],
-                mode="lines",
-                name=service,
-            )
-        )
-
-    fig.update_layout(
-        title=f"{selected_metric} across time",
-        xaxis_title="Minute",
-        yaxis_title=selected_metric,
-        hovermode="x unified",
-    )
-
-    st.plotly_chart(
-        chart_style(fig, 450),
-        use_container_width=True
-    )
-
-    heading(
-        "02",
-        "Service Performance",
-        "Average telemetry measurements for each selected service."
-    )
-
-    performance = (
-        filtered.groupby("service")[
-            [
-                "latency_ms",
-                "error_rate",
-                "cpu_usage_pct"
-            ]
-        ]
-        .mean()
-        .reset_index()
-    )
-
-    st.dataframe(
-        performance,
-        use_container_width=True,
-        hide_index=True,
-    )
-
-    st.caption(
-        "This is historical synthetic telemetry, "
-        "not live production monitoring."
-    )
-
-
-# ==============================================================
-# 12. ANOMALY LAB PAGE
-# ==============================================================
-
-elif page == "Anomaly Lab":
-
-    hero(
-        "Anomaly Detection Lab",
-        "Investigate unusual service behavior identified by "
-        "the Isolation Forest machine learning model."
-    )
-
-    anomaly_data = filtered[
-        filtered["ml_anomaly"] == 1
-    ].copy()
-
-    heading(
-        "01",
-        "Detection Summary",
-        "Review the records classified as anomalous."
-    )
-
-    c1, c2 = st.columns(2)
-
-    with c1:
-        metric(
-            "Anomalous Records",
-            f"{len(anomaly_data):,}",
-            "Selected services"
-        )
-
-    with c2:
-        metric(
-            "Total Records",
-            f"{len(filtered):,}",
-            "Selected telemetry"
-        )
-
-    if not anomaly_data.empty:
-
-        counts = (
-            anomaly_data.groupby("service")
-            .size()
-            .reset_index(name="count")
-        )
-
-        fig = px.pie(
-            counts,
-            names="service",
-            values="count",
-            hole=0.55,
-            title="Anomalies by service",
-        )
-
-        st.plotly_chart(
-            chart_style(fig),
-            use_container_width=True
-        )
-
-        heading(
-            "02",
-            "Anomaly Records",
-            "Inspect the individual records flagged by the model."
-        )
-
-        st.dataframe(
-            anomaly_data.sort_values(
-                ["minute", "service"]
-            ),
-            use_container_width=True,
-            hide_index=True,
-        )
-
-        csv = anomaly_data.to_csv(
-            index=False
-        ).encode("utf-8")
-
-        st.download_button(
-            "Download anomaly report",
-            csv,
-            "trace_anomalies.csv",
-            "text/csv",
-        )
-
+affected = set(svc_counts)
+anomaly_count = int(flags.sum()) if flags is not None else 0
+total_rows = len(det) if det is not None else 0
+
+R = None
+if rank is not None and not rank.empty:
+    R = rank.copy()
+    if score_col:
+        R["_score"] = pd.to_numeric(R[score_col], errors="coerce")
+        R = R.sort_values("_score", ascending=False, na_position="last")
+    R = R.reset_index(drop=True)
+
+score_map = dict(zip(norm(R[rank_service_col]), R["_score"])) if R is not None and rank_service_col and score_col else {}
+lead = str(R.iloc[0][rank_service_col]).lower().strip() if R is not None and rank_service_col else None
+
+D = None
+if det is not None and time_col:
+    D = det.copy()
+    D["_time"] = pd.to_datetime(D[time_col], errors="coerce")
+    D = D.dropna(subset=["_time"]).sort_values("_time")
+    if D.empty:
+        D = None
     else:
+        if flag_col:
+            D["_flag"] = flag_mask(D[flag_col]).astype(int)
+        if service_col:
+            D["_svc"] = norm(D[service_col])
 
-        st.info(
-            "No anomalies were detected in the selected services."
-        )
 
+# --------------------------------------------------
+# STYLE
+# --------------------------------------------------
+def H(markup):
+    """Render HTML safely: collapse lines so Markdown never turns indents into code blocks."""
+    st.markdown(" ".join(l.strip() for l in markup.strip().splitlines() if l.strip()), unsafe_allow_html=True)
+
+
+st.markdown("""<style>
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap');
+:root{--bg:#060a12;--panel:#0d1724;--line:#1f3045;--text:#e6eef8;--muted:#8a9bb3;--cyan:#42d9e8;--red:#ff405d;--green:#35d39a;--amber:#ffbd59}
+.stApp{background:radial-gradient(1100px 520px at 8% -12%,rgba(66,217,232,.11),transparent 60%),radial-gradient(800px 460px at 105% 0%,rgba(255,64,93,.07),transparent 60%),var(--bg);color:var(--text)}
+.stApp::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;
+ background-image:linear-gradient(rgba(66,217,232,.045) 1px,transparent 1px),linear-gradient(90deg,rgba(66,217,232,.045) 1px,transparent 1px);
+ background-size:46px 46px;animation:drift 40s linear infinite;
+ -webkit-mask-image:radial-gradient(ellipse at 50% 0%,#000 25%,transparent 75%);mask-image:radial-gradient(ellipse at 50% 0%,#000 25%,transparent 75%)}
+@keyframes drift{to{background-position:46px 46px}}
+.stApp p,.stApp label,.stApp div,.stApp h1,.stApp h2,.stApp h3,.stApp button,.stApp span:not([data-testid="stIconMaterial"]){font-family:'IBM Plex Sans',sans-serif}
+[data-testid="stHeader"]{background:transparent}
+[data-testid="stSidebar"]{background:#08111c;border-right:1px solid var(--line)}
+.block-container{padding-top:1.2rem;max-width:1480px}
+.mono{font-family:'IBM Plex Mono',monospace!important}
+.brand{font-size:30px;font-weight:700;letter-spacing:-.03em;line-height:1.1}
+.brand b{color:var(--cyan)}
+.sub{color:var(--muted);font-size:13px;margin-top:4px}
+.live{display:inline-flex;gap:8px;align-items:center;padding:7px 12px;border:1px solid #23485a;border-radius:99px;color:#bff7f7;font-size:12px}
+.dot{width:7px;height:7px;background:var(--green);border-radius:50%;animation:glow 1.6s infinite}
+@keyframes glow{50%{box-shadow:0 0 0 7px #35d39a00,0 0 12px #35d39a}}
+.ticker{overflow:hidden;border-top:1px solid var(--line);border-bottom:1px solid var(--line);margin:14px 0 18px;padding:7px 0;background:#08111ccc}
+.ticker-track{display:flex;width:max-content;animation:tick 45s linear infinite}
+.ticker-track span{font-family:'IBM Plex Mono',monospace;font-size:11.5px;color:#9fb6cf;white-space:pre}
+@keyframes tick{to{transform:translateX(-50%)}}
+.card{background:linear-gradient(150deg,#122236,#0b1522);border:1px solid var(--line);border-radius:14px;padding:16px;min-height:108px}
+.lbl{font-size:12px;color:var(--muted)}
+.val{font-family:'IBM Plex Mono',monospace;font-size:27px;font-weight:500;margin-top:6px;overflow-wrap:anywhere}
+.note{font-size:12px;color:var(--muted);margin-top:4px}
+.panel{background:linear-gradient(150deg,#0f1c2c,#0a131f);border:1px solid var(--line);border-radius:16px;padding:16px 18px;margin:10px 0 14px}
+.panel h4{margin:0;font-size:15px;font-weight:600}
+.svc-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:6px}
+.svc{border:1px solid #284058;border-radius:12px;padding:10px 12px;background:#0c1826}
+.svc.bad{border-color:var(--red);animation:alert 1.8s infinite}
+@keyframes alert{50%{box-shadow:0 0 22px #ff405d55}}
+.svc .n{font-family:'IBM Plex Mono',monospace;font-size:13px}
+.svc .s{font-size:11.5px;color:var(--muted);margin-top:3px}
+.steps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
+.step{border:1px solid var(--line);border-radius:12px;padding:12px;background:#0b1522;animation:active 7.5s infinite}
+.step i{font-style:normal;font-family:'IBM Plex Mono',monospace;color:var(--cyan);font-size:12px}
+.step div{font-weight:600;margin:4px 0 2px}
+@keyframes active{0%,18%{border-color:var(--cyan);box-shadow:0 0 18px #42d9e833}22%,100%{border-color:var(--line);box-shadow:none}}
+.rc{display:flex;gap:14px;align-items:center;border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin:8px 0;background:#0c1726}
+.rc.top{border-color:#ff405d88;background:linear-gradient(120deg,#2a1220,#0c1726 55%)}
+.rc-rank{font-family:'IBM Plex Mono',monospace;font-size:22px;color:var(--muted);width:42px}
+.rc.top .rc-rank{color:var(--red)}
+.rc-body{flex:1}
+.rc-top{display:flex;justify-content:space-between;gap:10px;font-weight:700;font-size:17px}
+.rc-score{font-family:'IBM Plex Mono',monospace;font-size:13px;color:var(--cyan)}
+.bar{height:7px;background:#1d2c3e;border-radius:9px;overflow:hidden;margin:8px 0 6px}
+.bar div{height:100%;background:linear-gradient(90deg,var(--cyan),var(--red));transform-origin:left;animation:grow 1.1s ease-out both}
+@keyframes grow{from{transform:scaleX(0)}}
+.stButton>button,.stDownloadButton>button{background:#102739;color:#e8fbff;border:1px solid #2a5368;border-radius:10px}
+.stButton>button:hover{border-color:var(--cyan);color:var(--cyan)}
+div[data-testid="stTabs"] button[aria-selected="true"]{color:var(--cyan)}
+@media (max-width:900px){.svc-row,.steps{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>""", unsafe_allow_html=True)
+
+
+# --------------------------------------------------
+# COMPONENTS
+# --------------------------------------------------
+def card(label, value, note, color=C["cyan"]):
+    H(f'<div class="card"><div class="lbl">{label}</div><div class="val" style="color:{color}">{value}</div><div class="note">{note}</div></div>')
+
+
+def topology_svg(active=None, height=300):
+    active = affected if active is None else set(active)
+    focus = max(active, key=lambda x: score_map.get(x, -1) if pd.notna(score_map.get(x, -1)) else -1) if active else None
+    o = [f'<svg viewBox="0 0 760 300" width="100%" height="{height}" xmlns="http://www.w3.org/2000/svg" style="font-family:IBM Plex Mono,monospace">',
+         '<defs><filter id="gl"><feGaussianBlur stdDeviation="3.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>']
+    for i, (a, b) in enumerate(EDGES):
+        (x1, y1), (x2, y2) = POS[a], POS[b]
+        d, back = f"M{x1} {y1} L{x2} {y2}", f"M{x2} {y2} L{x1} {y1}"
+        hot = b == focus
+        o.append(f'<path d="{d}" stroke="#1c2f44" stroke-width="4" fill="none"/>')
+        o.append(f'<path d="{d}" stroke="{C["red"] if hot else C["cyan"]}" stroke-opacity=".6" stroke-width="2" stroke-dasharray="6 10" fill="none">'
+                 f'<animate attributeName="stroke-dashoffset" from="0" to="-32" dur="1.6s" repeatCount="indefinite"/></path>')
+        o.append(f'<circle r="4" fill="{C["cyan"]}" filter="url(#gl)"><animateMotion dur="{2.4 + i * .4}s" repeatCount="indefinite" path="{d}"/></circle>')
+        if hot:  # impact travels back upstream from the flagged service
+            o.append(f'<circle r="5" fill="{C["red"]}" filter="url(#gl)"><animateMotion dur="1.8s" repeatCount="indefinite" path="{back}"/></circle>')
+    for s, (x, y) in POS.items():
+        bad = s == focus
+        col = C["red"] if bad else (C["amber"] if s in active else C["green"])
+        if bad:
+            o.append(f'<circle cx="{x}" cy="{y}" r="40" fill="none" stroke="{col}" stroke-width="2">'
+                     f'<animate attributeName="r" values="40;60" dur="1.4s" repeatCount="indefinite"/>'
+                     f'<animate attributeName="opacity" values=".9;0" dur="1.4s" repeatCount="indefinite"/></circle>')
+        o.append(f'<circle cx="{x}" cy="{y}" r="40" fill="#0d1b2a" stroke="{col}" stroke-width="2"/>')
+        o.append(f'<text x="{x}" y="{y + 4}" fill="#e6eef8" font-size="12" font-weight="600" text-anchor="middle">{s.upper()}</text>')
+        sc = score_map.get(s)
+        if sc is not None and pd.notna(sc):
+            o.append(f'<text x="{x}" y="{y + 60}" fill="{C["muted"]}" font-size="10.5" text-anchor="middle">score {sc:.4f}</text>')
+        if s == lead:
+            o.append(f'<text x="{x}" y="{y - 50}" fill="{C["amber"]}" font-size="10.5" text-anchor="middle">▲ top candidate</text>')
+    o.append(f'<g font-size="11" fill="{C["muted"]}"><circle cx="680" cy="120" r="5" fill="{C["cyan"]}"/><text x="692" y="124">request flow</text>'
+             f'<circle cx="680" cy="145" r="5" fill="{C["red"]}"/><text x="692" y="149">likely source</text>'
+             f'<circle cx="680" cy="170" r="5" fill="{C["amber"]}"/><text x="692" y="174">affected</text><circle cx="680" cy="195" r="5" fill="{C["green"]}"/><text x="692" y="199">no flag</text></g></svg>')
+    return "".join(o)
+
+
+def topology_panel(active=None, title="Service dependency map"):
+    active = affected if active is None else set(active)
+    focus = max(active, key=lambda x: score_map.get(x, -1) if pd.notna(score_map.get(x, -1)) else -1) if active else None
+    cells = []
+    for s in SERVICES:
+        bad = s == focus
+        state = ("Likely source · " if bad else "Affected · ") + f"{svc_counts.get(s, 0)} flagged rows" if s in active else "No flag in saved output"
+        mark = f'<span style="color:{C["red"] if bad else (C["amber"] if s in active else C["green"])}">●</span>'
+        cells.append(f'<div class="svc {"bad" if bad else ""}"><div class="n">{mark} {s.upper()}</div><div class="s">{state}</div></div>')
+    H(f'<div class="panel"><h4>{title}</h4><div class="note">Arrows follow the documented dependencies. Pulsing red = highest-ranked flagged service. Amber = flagged but lower ranked.</div>'
+      f'{topology_svg(active)}<div class="svc-row">{"".join(cells)}</div></div>')
+
+
+def activity_chart(d, height=240):
+    if d is None or "_flag" not in d:
+        st.info("Add a timestamp and anomaly column to detections.csv to see activity over time.")
+        return
+    if "_svc" in d:
+        p = d.pivot_table(index=pd.Grouper(key="_time", freq="1min"), columns="_svc", values="_flag", aggfunc="sum").fillna(0)
+        st.area_chart(p, height=height)
+    else:
+        st.area_chart(d.set_index("_time")["_flag"].resample("1min").sum(), color=C["red"], height=height)
+
+
+def table(df, title):
+    st.markdown(f"**{title}**")
+    if df is None or df.empty:
+        st.info("No saved output available.")
+    else:
+        st.dataframe(df, use_container_width=True, hide_index=True)
+
+
+# --------------------------------------------------
+# SIDEBAR
+# --------------------------------------------------
+with st.sidebar:
+    H('<div class="brand">◈ TRACE</div><div class="sub">Root-cause intelligence for distributed services</div>')
+    st.write("")
+    page = st.radio("Navigate", ["Command Center", "Incident Replay", "Anomaly Explorer", "Root-Cause Intelligence", "How TRACE Works", "Data Diagnostics"])
     st.divider()
-
-    heading(
-        "03",
-        "Understanding the Model",
-        "Isolation Forest identifies observations that are "
-        "unusual relative to the data distribution."
-    )
-
-    card(
-        "Isolation Forest",
-        "An unsupervised anomaly detection algorithm. "
-        "TRACE uses telemetry measurements and engineered "
-        "z-score features to identify unusual records.",
-        "violet"
-    )
-
-    st.caption(
-        "An anomaly is an unusual observation, not automatically a failure."
-    )
+    for label, p in [("detections.csv", det_path), ("root_cause_ranking.csv", rank_path), ("features.csv", feat_path)]:
+        H(f'<div class="note"><span style="color:{C["green"] if p else C["red"]}">●</span> <span class="mono">{label}</span></div>')
+    st.write("")
+    if st.button("↻ Reload project data", use_container_width=True):
+        st.cache_data.clear()
+        st.rerun()
+    st.caption("All figures come from the saved project outputs. Nothing is simulated.")
 
 
-# ==============================================================
-# 13. ROOT CAUSE PAGE
-# ==============================================================
+# --------------------------------------------------
+# HEADER + TICKER
+# --------------------------------------------------
+H(f"""<div style="display:flex;justify-content:space-between;align-items:flex-end;gap:14px;flex-wrap:wrap">
+<div><div class="brand">TRACE <b>/</b> System Intelligence</div>
+<div class="sub">Detect anomalies, follow how they propagate, and decide which service to investigate first.</div></div>
+<div class="live"><span class="dot"></span>Analysis console · {len(SERVICES)} services monitored</div></div>""")
 
-elif page == "Root Cause":
+tick = [f"detections {total_rows} rows", f"anomaly flags {anomaly_count}", f"affected {len(affected & set(SERVICES))}/4",
+        f"top candidate {lead.upper() if lead else '—'}", "detector Isolation Forest", "graph NetworkX", "source saved project outputs"]
+text = "   ◈   ".join(tick) + "   ◈   "
+H(f'<div class="ticker"><div class="ticker-track"><span>{esc(text)}</span><span>{esc(text)}</span></div></div>')
 
-    hero(
-        "Root-Cause Investigation",
-        "Compare candidate services using anomaly evidence, "
-        "temporal patterns and dependency relationships."
-    )
-
-    heading(
-        "01",
-        "Candidate Ranking",
-        "Services are ranked using the scoring methodology implemented in TRACE."
-    )
-
-    fig = px.bar(
-        ranking.sort_values("root_cause_score"),
-        x="root_cause_score",
-        y="service",
-        orientation="h",
-        color="root_cause_score",
-        color_continuous_scale=[
-            "#493568",
-            "#B58AFF",
-            "#39D98A"
-        ],
-    )
-
-    st.plotly_chart(
-        chart_style(fig),
-        use_container_width=True
-    )
-
-    heading(
-        "02",
-        "Evidence Table",
-        "Inspect the evidence fields available in the generated ranking report."
-    )
-
-    columns = [
-        "rank",
-        "service",
-        "anomaly_count",
-        "mean_anomaly_score",
-        "first_anomaly_minute",
-        "affected_anomalous_services",
-        "strength_score",
-        "volume_score",
-        "temporal_score",
-        "dependency_score",
-        "root_cause_score",
-        "evidence_label",
-        "evidence_summary",
-    ]
-
-    available = [
-        column for column in columns
-        if column in ranking.columns
-    ]
-
-    st.dataframe(
-        ranking[available],
-        use_container_width=True,
-        hide_index=True,
-    )
-
-    heading(
-        "03",
-        "Investigate a Candidate",
-        "Select a service to inspect its available evidence."
-    )
-
-    candidate_name = st.selectbox(
-        "Candidate service",
-        ranking["service"].astype(str).tolist(),
-    )
-
-    candidate = ranking[
-        ranking["service"].astype(str) == candidate_name
-    ].iloc[0]
-
-    metric(
-        "Candidate Score",
-        f"{float(candidate['root_cause_score']):.3f}",
-        candidate_name
-    )
-
-    if "evidence_label" in ranking.columns:
-        st.write(
-            f"**Evidence label:** {candidate['evidence_label']}"
-        )
-
-    if "evidence_summary" in ranking.columns:
-        st.info(str(candidate["evidence_summary"]))
-
-    st.warning(
-        "The score is heuristic. It does not prove that a service "
-        "caused an incident."
-    )
+if det is None and rank is None and features is None:
+    st.error("No project CSV outputs found. Place detections.csv and reports/root_cause_ranking.csv next to app.py, then press Reload project data.")
+    st.code("TRACE/\n    app.py\n    detections.csv\n    reports/\n        root_cause_ranking.csv")
+    st.stop()
 
 
-# ==============================================================
-# 14. ARCHITECTURE PAGE
-# ==============================================================
+# --------------------------------------------------
+# PAGES
+# --------------------------------------------------
+if page == "Command Center":
+    c = st.columns(4)
+    with c[0]:
+        card("Detection records", total_rows if det is not None else "—", "Rows in detections.csv")
+    with c[1]:
+        pct = f"{anomaly_count / total_rows:.1%} of records" if total_rows else "From anomaly column"
+        card("Anomaly flags", anomaly_count if det is not None else "—", pct, C["red"])
+    with c[2]:
+        card("Affected services", f"{len(affected & set(SERVICES))}/4" if det is not None else "—", "Services with flagged rows", C["amber"])
+    with c[3]:
+        card("Top root-cause candidate", lead.upper() if lead else "—",
+             f"Score {score_map.get(lead, float('nan')):.4f}" if lead in score_map else "From ranking file", C["red"])
 
-elif page == "Architecture":
+    topology_panel()
 
-    hero(
-        "System Architecture",
-        "Understand how TRACE connects telemetry analysis, "
-        "machine learning, service dependencies and root-cause ranking."
-    )
+    left, right = st.columns([1.4, 1])
+    with left:
+        H('<div class="panel"><h4>Anomaly activity per minute</h4><div class="note">Stacked by service, from saved detections</div></div>')
+        activity_chart(D)
+    with right:
+        H('<div class="panel"><h4>Investigate first</h4><div class="note">Ranking prioritises the investigation; it does not prove the cause.</div></div>')
+        if R is not None and rank_service_col:
+            mx = R["_score"].max() if "_score" in R else None
+            for i, row in R.head(4).iterrows():
+                sc = row["_score"] if "_score" in R else None
+                w = sc / mx * 100 if sc is not None and pd.notna(sc) and mx and mx > 0 else 0
+                H(f'<div class="rc {"top" if i == 0 else ""}"><div class="rc-rank">{i + 1}</div><div class="rc-body">'
+                  f'<div class="rc-top"><span>{esc(str(row[rank_service_col]).upper())}</span><span class="rc-score">{esc(str(row[score_col])) if score_col else "—"}</span></div>'
+                  f'<div class="bar"><div style="width:{w:.1f}%"></div></div></div></div>')
+        else:
+            st.info("No saved ranking candidate found.")
 
-    heading(
-        "01",
-        "Service Dependency Network",
-        "Explore the predefined directed service relationships."
-    )
+elif page == "Incident Replay":
+    st.subheader("Incident replay")
+    st.caption("Plays back the saved detections.csv in time order so you can watch the incident unfold. It is a replay of recorded output, not live traffic.")
+    if D is None or "_flag" not in D:
+        st.info("Replay needs a timestamp column and an anomaly column in detections.csv.")
+    else:
+        stamps = D["_time"].drop_duplicates().tolist()
+        n = len(stamps)
+        a, b, c = st.columns([3, 1, 1])
+        pos = a.slider("Replay position", 0, max(n - 1, 1), n - 1) if n > 1 else 0
+        speed = b.select_slider("Speed", ["0.5x", "1x", "2x", "4x"], value="1x")
+        c.write("")
+        play = c.button("▶ Play replay", use_container_width=True)
+        stage = st.empty()
 
-    graph = nx.DiGraph()
+        def frame(i):
+            t = stamps[i]
+            upto = D[D["_time"] <= t]
+            now = upto[upto["_time"] == t]
+            active = set(now.loc[now["_flag"] == 1, "_svc"]) if "_svc" in now else set()
+            with stage.container():
+                k = st.columns(4)
+                with k[0]:
+                    card("Replay clock", t.strftime("%H:%M:%S"), t.strftime("%d %b %Y"))
+                with k[1]:
+                    card("Events processed", len(upto), f"of {len(D)} records")
+                with k[2]:
+                    card("Flags so far", int(upto["_flag"].sum()), "Cumulative", C["red"])
+                with k[3]:
+                    card("Flagged at this moment", ", ".join(sorted(active)).upper() or "None", "Services in this timestamp", C["amber"])
+                topology_panel(active, "Propagation at this moment")
+                activity_chart(upto, 200)
 
-    graph.add_edges_from([
-        ("api", "order"),
-        ("order", "payment"),
-        ("order", "inventory"),
+        if play:
+            step = max(1, n // 80)
+            delay = {"0.5x": .6, "1x": .3, "2x": .15, "4x": .07}[speed]
+            for i in range(0, n, step):
+                frame(i)
+                time.sleep(delay)
+            frame(n - 1)
+        else:
+            frame(pos)
+
+elif page == "Anomaly Explorer":
+    st.subheader("Anomaly explorer")
+    if det is None:
+        st.info("detections.csv not found.")
+    elif flag_col is None:
+        st.warning("No recognisable anomaly column, so all records are shown.")
+        table(det, "Saved records")
+    else:
+        flagged = det.loc[flags].copy()
+        left, right = st.columns([1, 2.2])
+        with left:
+            card("Flagged rows", len(flagged), f"of {len(det)} records", C["red"])
+            if svc_counts:
+                st.markdown("**Flags by service**")
+                st.bar_chart(pd.Series(svc_counts, name="flags"), color=C["red"], height=230)
+        with right:
+            if service_col:
+                options = sorted(set(norm(flagged[service_col])))
+                chosen = st.multiselect("Services", options, default=options)
+                if chosen:
+                    flagged = flagged[norm(flagged[service_col]).isin(chosen)]
+            q = st.text_input("Search rows", placeholder="Type any value, e.g. payment or 500")
+            if q:
+                flagged = flagged[flagged.astype(str).apply(lambda r: r.str.contains(q, case=False, regex=False).any(), axis=1)]
+            table(flagged, f"Flagged anomaly records ({len(flagged)})")
+            if not flagged.empty:
+                st.download_button("⬇ Download filtered rows", flagged.to_csv(index=False), "trace_flagged.csv", "text/csv")
+            else:
+                st.success("No flagged rows match the current filters.")
+
+elif page == "Root-Cause Intelligence":
+    st.subheader("Root-cause intelligence")
+    if R is None:
+        st.info("Root-cause ranking CSV not found or empty.")
+    else:
+        mx = R["_score"].max() if "_score" in R else None
+        for i, row in R.head(5).iterrows():
+            name = str(row[rank_service_col]) if rank_service_col else f"Candidate {i + 1}"
+            key = name.lower().strip()
+            sc = row["_score"] if "_score" in R else None
+            w = sc / mx * 100 if sc is not None and pd.notna(sc) and mx and mx > 0 else 0
+            callers = ", ".join(a.upper() for a, b in EDGES if b == key) or "none"
+            deps = ", ".join(b.upper() for a, b in EDGES if a == key) or "none"
+            H(f'<div class="rc {"top" if i == 0 else ""}"><div class="rc-rank">{i + 1}</div><div class="rc-body">'
+              f'<div class="rc-top"><span>{esc(name.upper())}</span><span class="rc-score">score {esc(str(row[score_col])) if score_col else "—"}</span></div>'
+              f'<div class="bar"><div style="width:{w:.1f}%"></div></div>'
+              f'<div class="note">Flagged rows: {svc_counts.get(key, 0)} &nbsp;|&nbsp; Called by: {callers} &nbsp;|&nbsp; Depends on: {deps}</div></div></div>')
+        st.caption("Bar length is relative to the top score. Scores rank where to look first; they are not probabilities.")
+        table(R.drop(columns="_score", errors="ignore"), "Full root-cause ranking")
+
+elif page == "How TRACE Works":
+    st.subheader("How TRACE works")
+    steps = [("Telemetry", "Response time, errors and resource metrics per service"),
+             ("Features", "Raw data turned into numeric features"),
+             ("Isolation Forest", "Flags unusual behaviour, e.g. 100 ms jumping to 2000 ms"),
+             ("Dependency graph", "NetworkX: API → Order → Payment / Inventory"),
+             ("Root-cause ranking", "Anomaly evidence + graph position = investigation order")]
+    H('<div class="steps">' + "".join(
+        f'<div class="step" style="animation-delay:{i * 1.5}s"><i>{i + 1:02d}</i><div>{t}</div><div class="note">{d}</div></div>'
+        for i, (t, d) in enumerate(steps)) + "</div>")
+    st.write("")
+    a, b = st.columns(2)
+    with a:
+        H('<div class="panel"><h4>Why it matters</h4><div class="note" style="font-size:13.5px;line-height:1.6">'
+          'When one service slows down, the whole app feels slow and engineers have to hunt for the source by hand. '
+          'TRACE combines machine learning, graph theory and root-cause analysis so the question changes from '
+          '"something is wrong" to "which service should we check first, and why?"</div></div>')
+    with b:
+        H('<div class="panel"><h4>Tech stack</h4><div class="note" style="font-size:13.5px;line-height:1.9">'
+          '<span class="mono">Python</span> main language<br><span class="mono">Pandas / NumPy</span> data processing<br>'
+          '<span class="mono">Scikit-learn</span> Isolation Forest<br><span class="mono">NetworkX</span> dependency graph<br>'
+          '<span class="mono">Streamlit</span> this dashboard</div></div>')
+
+else:
+    st.subheader("Data diagnostics")
+    status = pd.DataFrame([
+        {"Output": n, "Status": "FOUND" if p else "NOT FOUND", "Path": str(p) if p else "—"}
+        for n, p in [("detections", det_path), ("ranking", rank_path), ("features", feat_path)]
     ])
-
-    positions = {
-        "api": (0, 1),
-        "order": (1, 1),
-        "payment": (2, 1.7),
-        "inventory": (2, 0.3),
-    }
-
-    edge_x = []
-    edge_y = []
-
-    for source, target in graph.edges():
-
-        x0, y0 = positions[source]
-        x1, y1 = positions[target]
-
-        edge_x.extend([x0, x1, None])
-        edge_y.extend([y0, y1, None])
-
-    edges = go.Scatter(
-        x=edge_x,
-        y=edge_y,
-        mode="lines",
-        line=dict(width=3, color="#B58AFF"),
-        hoverinfo="none",
-    )
-
-    nodes = go.Scatter(
-        x=[positions[n][0] for n in graph.nodes()],
-        y=[positions[n][1] for n in graph.nodes()],
-        mode="markers+text",
-        text=list(graph.nodes()),
-        textposition="bottom center",
-        marker=dict(
-            size=43,
-            color=[
-                "#39D98A",
-                "#B58AFF",
-                "#FFBE55",
-                "#FF6B75"
-            ],
-            line=dict(width=2, color="#F5EFFA"),
-        ),
-        hovertemplate="%{text}<extra>Service node</extra>",
-    )
-
-    fig = go.Figure(data=[edges, nodes])
-
-    fig.update_layout(
-        showlegend=False,
-        xaxis=dict(visible=False),
-        yaxis=dict(visible=False),
-        title="TRACE service dependency graph",
-    )
-
-    st.plotly_chart(
-        chart_style(fig, 460),
-        use_container_width=True
-    )
-
-    st.markdown("### Explore a service")
-
-    selected_node = st.selectbox(
-        "Select service",
-        list(graph.nodes())
-    )
-
-    st.write(f"**Service:** `{selected_node}`")
-
-    callers = list(graph.predecessors(selected_node))
-    dependencies = list(graph.successors(selected_node))
-
-    st.write(
-        "**Services depending on this service:** "
-        + (
-            ", ".join(callers)
-            if callers
-            else "None in this graph"
-        )
-    )
-
-    st.write(
-        "**Direct dependencies:** "
-        + (
-            ", ".join(dependencies)
-            if dependencies
-            else "None"
-        )
-    )
-
-    heading(
-        "02",
-        "TRACE Processing Workflow",
-        "The stages used to produce the root-cause report."
-    )
-
-    workflow = [
-        ("Telemetry", "Generated service measurements"),
-        ("Feature Engineering", "Rolling statistics and z-scores"),
-        ("ML Detection", "Isolation Forest anomaly predictions"),
-        ("Dependency Analysis", "NetworkX service graph"),
-        ("Root-Cause Ranking", "Evidence-based heuristic scoring"),
-        ("Dashboard", "Interactive analysis and investigation"),
-    ]
-
-    for index, (name, description) in enumerate(workflow, 1):
-
-        st.markdown(f"""
-        <div class="info-card">
-            <span style="color:#39D98A;font-weight:800;">
-                STAGE {index}
-            </span>
-            <h3>{name}</h3>
-            <p>{description}</p>
-        </div>
-        """, unsafe_allow_html=True)
-
-
-# ==============================================================
-# 15. TECHNOLOGY PAGE
-# ==============================================================
-
-elif page == "Technology":
-
-    hero(
-        "Technology & Methodology",
-        "Explore the technologies, algorithms and engineering "
-        "ideas used to build TRACE."
-    )
-
-    heading(
-        "01",
-        "Technology Stack",
-        "Expand each technology to understand its role in the project."
-    )
-
-    technologies = [
-        (
-            "Python",
-            "Core programming language used to implement the pipeline, "
-            "data processing and dashboard.",
-            "Core engineering"
-        ),
-        (
-            "Pandas & NumPy",
-            "Used for telemetry handling, feature engineering, "
-            "rolling calculations and numerical operations.",
-            "Data processing"
-        ),
-        (
-            "Scikit-learn",
-            "Provides the Isolation Forest anomaly detection model "
-            "and its preprocessing pipeline.",
-            "Machine learning"
-        ),
-        (
-            "NetworkX",
-            "Represents the distributed-service dependencies "
-            "as a directed graph.",
-            "Graph analysis"
-        ),
-        (
-            "Plotly",
-            "Creates interactive charts and the visual service "
-            "dependency network.",
-            "Visualization"
-        ),
-        (
-            "Streamlit",
-            "Powers the interactive TRACE web application.",
-            "Application interface"
-        ),
-    ]
-
-    for name, description, category in technologies:
-
-        with st.expander(f"{name} · {category}"):
-
-            st.write(description)
-
-    st.divider()
-
-    heading(
-        "02",
-        "Root-Cause Scoring Method",
-        "TRACE combines four evidence dimensions."
-    )
-
-    st.markdown(r"""
-    The current ranking implementation uses this weighted score:
-
-    \[
-    Score = 0.35S + 0.25V + 0.20T + 0.20D
-    \]
-
-    Where:
-
-    - **S — Strength:** anomaly strength evidence.
-    - **V — Volume:** anomaly volume evidence.
-    - **T — Temporal:** timing of the first anomaly.
-    - **D — Dependency:** dependency impact evidence.
-
-    The resulting value is used to rank candidate services.
-    It is not a probability of causation.
-    """)
-
-    heading(
-        "03",
-        "Research Scope",
-        "The current prototype demonstrates a pipeline for "
-        "investigating synthetic distributed-service telemetry."
-    )
-
-    card(
-        "Current capability",
-        "Synthetic telemetry analysis, feature engineering, "
-        "Isolation Forest detection, predefined dependency analysis "
-        "and heuristic candidate ranking.",
-        "green"
-    )
-
-    card(
-        "Future research directions",
-        "Real telemetry integration, stronger evaluation, "
-        "false-positive analysis, model comparison and "
-        "more rigorous root-cause validation.",
-        "amber"
-    )
-
-
-# ==============================================================
-# 16. DOCUMENTATION PAGE
-# ==============================================================
-
-elif page == "Documentation":
-
-    hero(
-        "Project Documentation",
-        "Explore the TRACE project, its repository, reports, "
-        "implementation files and research limitations."
-    )
-
-    heading(
-        "01",
-        "Project Resources",
-        "Open the original repository and inspect its project structure."
-    )
-
-    card(
-        "TRACE GitHub Repository",
-        "Access the original project files, README, source code, "
-        "data, reports and tests.",
-        "violet"
-    )
-
-    st.link_button(
-        "Open TRACE GitHub Repository ↗",
-        GITHUB,
-        use_container_width=True
-    )
-
-    st.markdown("### Project structure")
-
-    st.code("""
-TRACE/
-├── app.py
-├── requirements.txt
-├── README.md
-├── data/
-│   ├── detections.csv
-│   ├── features.csv
-│   └── telemetry.csv
-├── reports/
-│   ├── model_validation.txt
-│   └── root_cause_ranking.csv
-├── src/
-│   ├── anomaly_detector.py
-│   ├── data_generator.py
-│   ├── features.py
-│   ├── pipeline.py
-│   ├── root_cause.py
-│   └── service_graph.py
-└── tests/
-    └── test_trace.py
-""", language="text")
-
-    st.divider()
-
-    heading(
-        "02",
-        "Optional Source Code Viewer",
-        "Source code is available here for technical inspection. "
-        "It is not the main purpose of the TRACE website."
-    )
-
-    if st.button("Load GitHub source files"):
-
-        st.session_state["show_source_viewer"] = True
-
-    if st.session_state.get("show_source_viewer", False):
-
-        try:
-
-            files = github_files()
-
-            selected_file = st.selectbox(
-                "Choose a repository file",
-                files,
-            )
-
-            content = github_file_content(selected_file)
-
-            extension = Path(selected_file).suffix.lower()
-
-            language = {
-                ".py": "python",
-                ".md": "markdown",
-                ".json": "json",
-                ".csv": "csv",
-                ".txt": "text",
-            }.get(extension, "text")
-
-            st.code(
-                content,
-                language=language,
-                line_numbers=True,
-            )
-
-            st.download_button(
-                "Download selected file",
-                content,
-                file_name=Path(selected_file).name,
-                mime="text/plain",
-            )
-
-        except Exception as error:
-
-            st.error(
-                "Unable to fetch repository files. "
-                "Check your internet connection."
-            )
-
-            st.caption(str(error))
-
-    st.divider()
-
-    heading(
-        "03",
-        "Limitations & Responsible Interpretation",
-        "Understand what the current prototype can and cannot establish."
-    )
-
-    st.markdown("""
-    - The current demonstration uses synthetic telemetry.
-    - The dependency graph is predefined.
-    - The ranking algorithm uses heuristic evidence.
-    - Anomaly detection does not establish a service failure.
-    - A high candidate score does not prove causality.
-    - The current dashboard does not ingest live production telemetry.
-
-    TRACE is a research prototype and should not be treated as
-    a validated production incident diagnosis system.
-    """)
-
-    st.markdown(
-        f"[Open full project documentation on GitHub]({GITHUB})"
-    )
-
-
-# ==============================================================
-# 17. GLOBAL FOOTER
-# ==============================================================
-
-footer()
+    st.dataframe(status, use_container_width=True, hide_index=True)
+    H(f'<div class="note">Detected columns → service: <span class="mono">{service_col}</span>, anomaly: <span class="mono">{flag_col}</span>, '
+      f'time: <span class="mono">{time_col}</span>, score: <span class="mono">{score_col}</span></div>')
+    for name, df in [("Detections", det), ("Ranking", rank), ("Features", features)]:
+        with st.expander(name):
+            if df is None:
+                st.write("File not found.")
+            else:
+                st.write("Rows:", len(df), "Columns:", list(df.columns))
+                st.dataframe(df.head(10), use_container_width=True, hide_index=True)
+    st.info("If your output files live elsewhere, edit PATHS near the top of app.py. Missing metrics are never invented.")
+
+H('<hr style="border-color:#1f3045;margin-top:30px"><div class="note">TRACE · Isolation Forest + NetworkX + Streamlit · built on saved project outputs</div>')
